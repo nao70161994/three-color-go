@@ -2390,9 +2390,9 @@ function selectedCpuLevel(){
 }
 let spectatorPaused = false, spectatorSpeed = 600, zoomBoard = false, zoomBoardExplicit = false;
 let replay = null, network = null, netMessage = '部屋を作るか招待URLで参加してください';
-let pinchStart = null, zoomScale = 1;
+let pinchStart = null, zoomScale = 1, boardMultiTouch = false;
 let matchCancellation=null, matchTicket=null, currentMatchId=null;
-let randomAttempt=null, keyboardFocusKey='0,0', suppressBoardClickUntil=0;
+let randomAttempt=null, keyboardFocusKey='0,0';
 let aiWorker=null, aiGeneration=0, aiWatchdog=null;
 let lastCpuDecision = null;
 const MAX_ONLINE_ACTIONS=1800;
@@ -2744,7 +2744,6 @@ function drawBoard(){
     if(!item){
       const g=el('g',{class:'cell',role:'button','data-q':q,'data-r':r,tabindex:0});
       const activate=()=>{
-        if(Date.now()<suppressBoardClickUntil)return;
         if(!permittedForHuman()){
           msgEl.textContent=replay?'棋譜を再生中です':mode==='online'?'接続と自分の手番を確認してください':'CPUの手番です';
           return;
@@ -2754,7 +2753,11 @@ function drawBoard(){
           if(!outcome.ok)msgEl.textContent=outcome.reason;
         }else place(q,r);
       };
-      g.addEventListener('click',activate);
+      g.addEventListener('click',e=>{
+        // Never suppress a new keyboard, mouse or single-finger activation by time.
+        if(boardMultiTouch&&(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents))return;
+        activate();
+      });
       g.addEventListener('focus',()=>{
         keyboardFocusKey=key;
         for(const [name,cell] of cellCache)cell.g.setAttribute('tabindex',name===key?'0':'-1');
@@ -3156,15 +3159,24 @@ lastMoveJumpEl.addEventListener('click',()=>{
   boardPanelEl.scrollTop=(y-bounds.y)*scale-boardPanelEl.clientHeight/2;
 });
 boardSvg.addEventListener('touchstart',e=>{
+  if(e.touches.length===1){
+    boardMultiTouch=false;
+    pinchStart=null;
+    return;
+  }
+  boardMultiTouch=true;
+  // Cancel compatibility clicks for this gesture, not taps after it ends.
+  if(e.cancelable)e.preventDefault();
   if(e.touches.length===2){
     const a=e.touches[0],b=e.touches[1];
     pinchStart=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  }else{
+    pinchStart=null;
   }
-},{passive:true});
+},{passive:false});
 boardSvg.addEventListener('touchmove',e=>{
   if(e.touches.length!==2 || !pinchStart)return;
-  suppressBoardClickUntil=Date.now()+400;
-  e.preventDefault();
+  if(e.cancelable)e.preventDefault();
   const a=e.touches[0],b=e.touches[1];
   const length=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
   const factor=length/pinchStart;pinchStart=length;
@@ -3178,7 +3190,13 @@ boardSvg.addEventListener('touchmove',e=>{
   boardZoomEl.setAttribute('aria-pressed','true');
   save();
 },{passive:false});
-boardSvg.addEventListener('touchend',e=>{if(e.touches.length<2)pinchStart=null;},{passive:true});
+boardSvg.addEventListener('touchend',e=>{
+  if(boardMultiTouch&&e.cancelable)e.preventDefault();
+  if(e.touches.length<2)pinchStart=null;
+},{passive:false});
+boardSvg.addEventListener('touchcancel',e=>{
+  if(e.touches.length<2)pinchStart=null;
+},{passive:true});
 spectatorToggleEl.addEventListener('click',()=>spectatorPaused?resumeBots():pauseBots());
 spectatorStepEl.addEventListener('click',stepBot);
 spectatorSpeedEl.addEventListener('change',()=>setSpectatorSpeed(spectatorSpeedEl.value));

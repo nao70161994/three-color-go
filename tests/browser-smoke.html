@@ -520,6 +520,32 @@ async function run(){
   check(standalone.setBoardZoom(true).ok && standalone.getPresentation().zoomBoard,'オフライン版でも手動で拡大できる');
   check(typeof standalone.analyze==='function'&&typeof standalone.getOnlineStatus==='function',
     'オフライン版にも分析・オンライン接続APIを統合');
+  check(game.reset({mode:'local',radius:-19}).ok,'タッチ抑止確認用の19路盤を初期化');
+  const touchCell=(q,r)=>doc.querySelector('#board g.cell[data-q="'+q+'"][data-r="'+r+'"]');
+  const first=touchCell(4,4), second=touchCell(5,4), next=touchCell(6,4);
+  const touch=(target,identifier,clientX)=>new win.Touch({target,identifier,clientX,clientY:120});
+  const gesture=(target,type,touches,changedTouches=touches)=>{
+    const e=new win.TouchEvent(type,{bubbles:true,cancelable:true,touches,changedTouches});
+    target.dispatchEvent(e);
+    return e;
+  };
+  const tapClick=target=>target.dispatchEvent(
+    new win.PointerEvent('click',{bubbles:true,pointerType:'touch',detail:1}));
+  const a=touch(first,1,90), b=touch(second,2,120), c=touch(next,3,150);
+  gesture(first,'touchstart',[a]);
+  check(gesture(second,'touchstart',[a,b]).defaultPrevented,
+    '移動のない多指操作も着手互換イベントを抑止');
+  check(gesture(second,'touchend',[a],[b]).defaultPrevented,
+    '片方の指を離す時も同じ多指操作として抑止');
+  gesture(first,'touchcancel',[],[a]);
+  tapClick(first);
+  check(game.getState().moveCount===0,'多指キャンセル後に残ったタッチクリックを無視');
+  first.dispatchEvent(new win.KeyboardEvent('keydown',{bubbles:true,key:'Enter'}));
+  check(game.getState().moveCount===1,'多指操作直後でもキーボード着手を許可');
+  check(!gesture(next,'touchstart',[c]).defaultPrevented,'次の一本指タップを抑止しない');
+  check(!gesture(next,'touchend',[],[c]).defaultPrevented,'次の一本指の離脱を抑止しない');
+  tapClick(next);
+  check(game.getState().moveCount===2,'次の一本指タップで着手');
   status.className='ok';status.dataset.status='passed';status.textContent='PASS — '+lines.length+'件のブラウザ操作テスト成功';
 }
 frame.addEventListener('load',()=>{
