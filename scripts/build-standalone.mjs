@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
+// Keep standalone generation and comparisons stable on CRLF checkouts.
+const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8').replace(/\r\n/g,'\n');
 const stripImports=src=>src.replace(/^import[\s\S]*?\sfrom\s+['"][^'"]+['"];\r?\n/gm,'').replace(/^export (const|function) /gm,'$1 ').replace('export {encodePV2State};','');
 const index=read('index.html');
 const style=read('src/style.css');
@@ -46,7 +47,7 @@ const bundled=index.replace(cssTag,'<style>\n'+style+'\n</style>')
  .replace('<script src="./match-config.js"></script>','<script>window.THREE_COLOR_MATCH_URL="";</script>');
 const output=new URL('../play.html',import.meta.url);
 if(process.argv.includes('--check')) {
-  if(!fs.existsSync(output)||fs.readFileSync(output,'utf8')!==bundled) {
+  if(!fs.existsSync(output)||read('play.html')!==bundled) {
     console.error('play.html is out of date. Run npm run build:standalone');
     process.exitCode=1;
   } else console.log('Offline play.html is up to date');
